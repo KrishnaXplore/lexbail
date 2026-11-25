@@ -15,6 +15,7 @@ if parent_dir not in sys.path:
 from config.database import db
 from controllers.auth import auth_router
 from controllers.bailout import bailout_router
+from controllers.webrtc import webrtc_router
 from scripts.chatbot.chatbot import get_response
 
 app = FastAPI(title="LexBail API")
@@ -32,6 +33,7 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 
 app.include_router(auth_router)
 app.include_router(bailout_router)
+app.include_router(webrtc_router)
 
 
 class TestChatbotRequest(BaseModel):

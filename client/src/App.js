@@ -7,6 +7,7 @@ import Login from "./pages/Login"
 // import ApplicationStatus from "./pages/ApplicationStatus";
 import BailApply from "./pages/BailApply";
 import BailSumary from "./pages/BailSumary";
+import VirtualHearing from "./pages/VirtualHearing";
 import ChatbotModal from "./components/ChatbotModal";
 import ProtectedRoute from "./components/ProtectedRoute";
 
@@ -48,6 +49,22 @@ function App() {
           element={
             <ProtectedRoute>
               <BailSumary />
+            </ProtectedRoute>
+          }
+        />
+        <Route 
+          path="/virtual-hearing" 
+          element={
+            <ProtectedRoute>
+              <VirtualHearing />
+            </ProtectedRoute>
+          }
+        />
+        <Route 
+          path="/virtual-hearing/:roomId" 
+          element={
+            <ProtectedRoute>
+              <VirtualHearing />
             </ProtectedRoute>
           }
         />

@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom';
 import { ImParagraphRight } from "react-icons/im";
 import image from '../assets/dummy.png'
 import ministry from "../assets/image.png"
@@ -20,7 +21,10 @@ const Navbar = () => {
           </div>
             <img src={ministry} alt="ministryLogo" className='w-[200px] fit-cover '/>
         </div>
-        <div className='flex flex-row gap-3 py-8 px-16 place-items-center'>
+        <div className='flex flex-row gap-6 py-8 px-16 place-items-center'>
+          <Link to="/virtual-hearing" className='text-sm font-semibold bg-white/10 hover:bg-white/20 px-4 py-2 rounded-md'>
+            Virtual Hearing
+          </Link>
           <div onClick={() => toggleMenu()} className='relative'>
             <ImParagraphRight className='text-2xl'/>
             {

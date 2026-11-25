@@ -10,7 +10,7 @@ from appwrite.client import Client
 from appwrite.id import ID
 from appwrite.input_file import InputFile
 from appwrite.services.storage import Storage
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
@@ -148,8 +148,53 @@ async def run_llm(payload: TestLLMRequest):
     return JSONResponse(content={"output": output})
 
 
+def preprocess_bail_documents_worker(application_no: int, application_text: str):
+    """Background worker to preprocess legal documents, extract IPC/crime keywords, and retrieve case histories."""
+    try:
+        bail_summary = Bail_Reckoner_Summary(application_text, application_no, application_no)
+
+        previous_case_data = Previous_Cases_With_Summary_Fetch(
+            application_text, path_case_vector_store
+        )
+        previous_case_str = (
+            json.dumps(previous_case_data, indent=2) if previous_case_data else None
+        )
+
+        ipc_section_data = IPC_Sections_Charged(application_text, path_ipc_vector_store)
+        ipc_section_str = (
+            json.dumps(ipc_section_data, indent=2) if ipc_section_data else None
+        )
+
+        criminal_case_str = crime_keywords_extraction(application_text) or None
+
+        bailout.update_one(
+            {"applicationNo": application_no},
+            {
+                "$set": {
+                    "bailSummary": bail_summary,
+                    "previousCase": previous_case_str,
+                    "ipcSection": ipc_section_str,
+                    "criminalCase": criminal_case_str,
+                    "processingStatus": "completed",
+                    "updatedAt": datetime.utcnow(),
+                }
+            },
+        )
+    except Exception as worker_err:
+        print(f"Background worker error for application {application_no}: {worker_err}")
+        bailout.update_one(
+            {"applicationNo": application_no},
+            {
+                "$set": {
+                    "processingStatus": "failed",
+                    "updatedAt": datetime.utcnow(),
+                }
+            },
+        )
+
+
 @bailout_router.post("/api/create-application")
-async def create_application(request: Request):
+async def create_application(request: Request, background_tasks: BackgroundTasks):
     try:
         form = await request.form()
         jurisdiction = form.get("jurisdiction")
@@ -197,30 +242,6 @@ async def create_application(request: Request):
         application_pdf_url = await upload_to_appwrite(application_file)
         application_no = int(datetime.now().timestamp() * 1000)
 
-        bail_summary = Bail_Reckoner_Summary(application_text, application_no, application_no)
-        if not bail_summary:
-            return JSONResponse(
-                status_code=404,
-                content={
-                    "success": False,
-                    "message": "python fastapi error for backend",
-                },
-            )
-
-        previous_case_data = Previous_Cases_With_Summary_Fetch(
-            application_text, path_case_vector_store
-        )
-        previous_case_str = (
-            json.dumps(previous_case_data, indent=2) if previous_case_data else None
-        )
-
-        ipc_section_data = IPC_Sections_Charged(application_text, path_ipc_vector_store)
-        ipc_section_str = (
-            json.dumps(ipc_section_data, indent=2) if ipc_section_data else None
-        )
-
-        criminal_case_str = crime_keywords_extraction(application_text) or None
-
         bail_apply = bailout.insert_one(
             {
                 "applicationNo": application_no,
@@ -230,10 +251,11 @@ async def create_application(request: Request):
                 "lawyer": license_no,
                 "judgeLicense": judge_license,
                 "application_text": application_text,
-                "bailSummary": bail_summary,
-                "previousCase": previous_case_str,
-                "ipcSection": ipc_section_str,
-                "criminalCase": criminal_case_str,
+                "bailSummary": None,
+                "previousCase": None,
+                "ipcSection": None,
+                "criminalCase": None,
+                "processingStatus": "processing",
                 "status": "pending",
                 "createdAt": datetime.utcnow(),
                 "updatedAt": datetime.utcnow(),
@@ -249,11 +271,17 @@ async def create_application(request: Request):
                 },
             )
 
+        background_tasks.add_task(
+            preprocess_bail_documents_worker, application_no, application_text
+        )
+
         return JSONResponse(
             status_code=200,
             content={
                 "success": True,
-                "message": "Bail Applied successfully",
+                "applicationNo": application_no,
+                "processingStatus": "processing",
+                "message": "Bail Applied successfully; document analysis queued in background",
             },
         )
 
